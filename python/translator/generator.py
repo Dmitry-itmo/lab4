@@ -1,4 +1,4 @@
-from isa import Opcode, Instruction
+from python.machine.isa import Opcode, Instruction
 
 class Generator:
     def __init__(self): 
