@@ -1,0 +1,212 @@
+from enum import IntEnum
+
+class Opcode(IntEnum):
+    NOP  = 0x00
+    LW   = 0x01
+    SW   = 0x02
+    LB   = 0x03
+    SB   = 0x04
+    ADD  = 0x05
+    SUB  = 0x06
+    MUL  = 0x07
+    DIV  = 0x08
+    REM  = 0x09
+    AND  = 0x0A
+    OR   = 0x0B
+    XOR  = 0x0C
+    NOT  = 0x0D
+    NEG  = 0x0E
+    ADDI = 0x0F
+    ANDI = 0x10
+    ORI  = 0x11
+    BEQ  = 0x12
+    BNE  = 0x13
+    BLT  = 0x14
+    BGE  = 0x15
+    JAL  = 0x16
+    JALR = 0x17
+    EI   = 0x18
+    DI   = 0x19
+    IRET = 0x1A
+    LUI  = 0x1B
+    HALT = 0x3F
+
+
+
+REGISTER_COMMANDS = {
+    Opcode.ADD,
+    Opcode.SUB,
+    Opcode.MUL,
+    Opcode.DIV,
+    Opcode.REM,
+    Opcode.AND,
+    Opcode.OR,
+    Opcode.XOR,
+    Opcode.NOT,
+    Opcode.NEG
+}
+
+IMMEDIATE_COMMANDS = {
+    Opcode.ADDI,
+    Opcode.ANDI,
+    Opcode.ORI,
+    Opcode.JALR,
+    Opcode.LW,
+    Opcode.LB
+}
+
+STORE_BRANCH_COMMANDS = {
+    Opcode.SW, 
+    Opcode.SB,
+    Opcode.BEQ,
+    Opcode.BNE,
+    Opcode.BLT,
+    Opcode.BGE
+}
+
+UPPER_AND_JUMP_COMMANDS = {
+    Opcode.LUI,
+    Opcode.JAL
+}
+
+SYSTEM_COMMANDS = {
+    Opcode.NOP,
+    Opcode.EI,
+    Opcode.DI,
+    Opcode.IRET,
+    Opcode.HALT
+}
+
+REGISTER = {
+    'zero': 0,
+    'ra': 1,
+    'sp': 2,
+    **{f'r{i}': i for i in range(1, 32)}
+}
+
+str_to_opcode = {
+    'NOP': Opcode.NOP,
+    'LW': Opcode.LW,
+    'SW': Opcode.SW,
+    'LB': Opcode.LB,
+    'SB': Opcode.SB,
+
+    'ADD': Opcode.ADD,
+    'SUB': Opcode.SUB,
+    'MUL': Opcode.MUL,
+    'DIV': Opcode.DIV,
+    'REM': Opcode.REM,
+
+    'AND': Opcode.AND,
+    'OR': Opcode.OR,
+    'XOR': Opcode.XOR,
+    'NOT': Opcode.NOT,
+    'NEG': Opcode.NEG,
+
+    'ADDI': Opcode.ADDI,
+    'ANDI': Opcode.ANDI,
+    'ORI': Opcode.ORI,
+
+    'BEQ': Opcode.BEQ,
+    'BNE': Opcode.BNE,
+    'BLT': Opcode.BLT,
+    'BGE': Opcode.BGE,
+
+    'JAL': Opcode.JAL,
+    'JALR': Opcode.JALR,
+
+    'EI': Opcode.EI,
+    'DI': Opcode.DI,
+    'IRET': Opcode.IRET,
+
+    'LUI': Opcode.LUI,
+    'HALT': Opcode.HALT,
+}
+
+def to_bytes(code): 
+
+    binary_bites = bytearray()
+    for instr in code: 
+        opcode_bin = str_to_opcode[instr[1]]
+        if opcode_bin in IMMEDIATE_COMMANDS:
+            imm = instr[4]
+            rd = REGISTER[instr[2]]
+            rs1 = REGISTER[instr[3]] 
+            binary_instr = (
+                (opcode_bin & 0x3F)
+                | ((rd & 0x1F) << 6)
+                | ((rs1 & 0x1F) << 11)
+                | ((imm & 0xFFFF) << 16)
+            )
+        elif opcode_bin in REGISTER_COMMANDS: 
+            rd = REGISTER[instr[2]]
+            rs1 = REGISTER[instr[3]]
+            rs2 = REGISTER[instr[4]]
+
+            binary_instr = (
+                (opcode_bin & 0x3F)
+                | ((rd & 0x1F) << 6)
+                | ((rs1 & 0x1F) << 11)
+                | ((rs2 & 0x1F) << 16)
+            )
+
+        elif opcode_bin in STORE_BRANCH_COMMANDS:
+            imm = instr[4]
+            rs1 = REGISTER[instr[2]]
+            rs2 = REGISTER[instr[3]]
+
+            binary_instr = (
+                (opcode_bin & 0x3F)
+                | ((imm & 0x1F) << 6)
+                | ((rs1 & 0x1F) << 11)
+                | ((rs2 & 0x1F) << 16)
+                | (((imm >> 5) & 0x7FF) << 21)
+            )
+
+        elif opcode_bin in UPPER_AND_JUMP_COMMANDS:
+            imm = instr[3]
+            rd = REGISTER[instr[2]]
+
+            binary_instr = (
+                (opcode_bin & 0x3F)
+                | ((rd & 0x1F) << 6)
+                | ((imm & 0x1FFFFF) << 11)
+            )
+
+        else:
+            binary_instr = opcode_bin & 0x3F
+
+
+        binary_bites.extend((
+            binary_instr & 0xFF,
+            (binary_instr >> 8) & 0xFF,
+            (binary_instr >> 16) & 0xFF,
+            (binary_instr >> 24) & 0xFF
+        ))
+    return bytes(binary_bites)
+
+def to_hex(code): 
+    binary_code = to_bytes(code)
+    result = []
+
+    for i in range(0, len(binary_code), 4): 
+        if i + 3 >= len(binary_code):
+            break
+        word = (
+                    (binary_code[i + 3] << 24)
+                    | (binary_code[i + 2] << 16)
+                    | (binary_code[i + 1] << 8)
+                    | binary_code[i]
+                ) 
+        hex_word = f"{word:08X}"
+        address = code[i // 4][0]
+        
+        opcode = str_to_opcode[code[i // 4][1]]
+        mnemonic = opcode.name
+        if opcode in IMMEDIATE_COMMANDS or opcode in STORE_BRANCH_COMMANDS:
+            imm = code[i // 4][4] 
+            mnemonic = f"{mnemonic} {imm}"
+        
+        line = f"{address} - {hex_word} - {mnemonic}"
+        result.append(line)
+    return "\n".join(result)

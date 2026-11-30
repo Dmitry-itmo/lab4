@@ -1,16 +1,23 @@
 import logging
 import sys
-from isa import Opcode
+from python.translator.isa import Opcode
 
 class DataPath: 
     data_memory_size = None 
     data_memory = None 
+    data_address = None
 
     instruction_memory_size = None 
     instruction_memory = None
     instruction_address = None
-    data_address = None 
-    register = None 
+     
+    registerFile = None 
+
+    instructin_buffer = None
+
+    instruction_0 = None 
+    instruction_1 = None 
+
 
     def __init__(self, data_memory_size, instruction_memory_size): 
         assert data_memory_size > 0, "Data_memory size should be non-zero"
@@ -20,7 +27,12 @@ class DataPath:
         self.data_memory = [0] * data_memory_size
         self.data_address = 0 
         
-        self.register = [0] * 32
+        self.registerFile = RegisterFile()
+
+        self.instructin_buffer = [0] * 2
+
+        self.instruction_0 = 0
+        self.instruction_1 = 0 
 
         self.instruction_memory_size = instruction_memory_size
         self.instruction_memory = [0] * instruction_memory_size
@@ -30,7 +42,25 @@ class DataPath:
     def signal_latch_register(self, register):
         self.register[register] = self.data_memory[self.data_address]
 
+class RegisterFile:
+    registers = None
     
+    def __init__(self, count):
+        assert count > 0, "Count register size should be non-zero"
+        self.registers = [0] * count
+
+    def write_register(self, register, data): 
+        if register == 0: 
+            return
+        self.registers[register] = data
+
+    def read_register(self, register):
+        if register == 0: 
+            return 0 
+        return self.registers[register]
+
+
+
 
     
 class ControlUnit: 
@@ -60,3 +90,8 @@ class ControlUnit:
         if opcode is Opcode.HALT:
             raise StopIteration()
 
+def simulation(code, input_tokens, data_memory_size, limit):
+    pass
+
+def main(code_file, input_file):
+    pass

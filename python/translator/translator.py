@@ -1,15 +1,43 @@
+import os
+import sys
+
 from generator import Generator
 from lexer import Lexer
 from parse import Parser
+from isa import to_bytes, to_hex
 
-code = '(defun foo() (+ 1 1)) (loop for i from 1 to 10 do (foo))'
-lexer = Lexer(code)
-tokens = lexer.tokenize()
-parser = Parser(tokens)
-ast = parser.parse_program()
-print(ast)
-generator = Generator()
-generator.generate_ast(ast)
-for instruction in generator.instructions:
-    print(instruction)
-print(generator.global_variables)
+def main(source, target):
+    assert source.endswith(".lisp"), "Wrong argument: <input_file> should be .lisp format"
+    with open(source, encoding="utf-8") as f: 
+        source = f.read() 
+
+    lexer = Lexer(source)
+    tokens = lexer.tokenize()
+
+    parser = Parser(tokens)
+    tree = parser.parse_program()
+
+    generator = Generator()
+    generator.generate_ast(tree)
+
+    for instruction in generator.instructions:
+        print(instruction)
+
+
+    code = generator.instructions
+
+    binary_code = to_bytes(code)
+    hex_code = to_hex(code)
+
+    os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
+
+    if target.endswith(".bin"):
+        with open(target, "wb") as f:
+            f.write(binary_code)
+        with open(target[:-4] + ".hex", "w") as f:
+            f.write(hex_code)
+
+if __name__ == "__main__": 
+    assert len(sys.argv) == 3, "Wrong arguments: translator.py <input_file> <target_file>"
+    _, source, target = sys.argv
+    main(source, target)

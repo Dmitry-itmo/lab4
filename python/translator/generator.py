@@ -1,11 +1,9 @@
-from python.machine.isa import Opcode, Instruction
-
 class Generator:
     def __init__(self): 
         self.instructions = []
-        self.registers = ["r1", "r2", "r3", "r4", "r5", "r6", "r7", "r8"]
+        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8"]
         self.free_registers = self.registers.copy()
-        self.address = 0x10
+        self.address = 0x04
         self.global_variables = {}
         self.local_variavles = {}
         self.functions = {}
@@ -26,7 +24,6 @@ class Generator:
         for i in ast:
             self.generate(i)
         self.emit('HALT')
-
 
     def generate(self, node): 
         if isinstance(node, int): 
@@ -73,7 +70,7 @@ class Generator:
 
 
             if operation in list(self.functions.keys()):
-                return self.emit("JAL", "rd", self.functions[operation][0] - self.address)
+                return self.emit("JAL", "ra", self.functions[operation][0] - self.address)
             
 
         raise ValueError(f"Unsupported expression: {node}")
@@ -87,29 +84,42 @@ class Generator:
         address = self.allocate_global_variable(variable)
 
         register = self.generate(start_value)
-        self.emit("SW", address, register)
+        register_address = self.generate(address)
+
+        self.emit("SW", register, register_address, 0)
         self.free_register(register)
 
-        loop_start = self.address 
-        register = self.allocate_register()
-        self.emit("ADDI", register, 'zero', address)
         limit_register = self.generate(limit)
+        self.emit("ADDI", limit_register, limit_register, 1)
+
+        loop_start = self.address 
+        
+        current_register = self.allocate_register()
+        self.emit("LW", current_register, register_address, 0)
+
+        branch_address = self.address
         exit_index = len(self.instructions)
-        self.emit("BGE", register, limit_register, None)
-        self.free_register(register)
-        self.free_register(limit_register)
+        self.emit("BGE", current_register, limit_register, None)
+        self.free_register(current_register)
 
         for expression in body: 
             self.generate(expression)
 
-        register = self.allocate_register()
-        self.emit("ADDI", register, 'zero', address)
-        self.emit("ADDI", register, register, 1)
-        self.emit("SW", address, register)
-        self.free_register(register)
+        current_register = self.allocate_register()
+        self.emit("LW", current_register, register_address, 0)
+        self.emit("ADDI", current_register, current_register, 1)
+        self.emit("SW", current_register, register_address, 0)
 
-        self.emit("JAL", 'zero', loop_start)
-        self.instructions[exit_index][4] = self.address
+        self.free_register(current_register)
+        
+        jump_address = self.address
+        self.emit("JAL", 'zero', loop_start - jump_address)
+
+        exit_address = self.address
+        self.instructions[exit_index][4] = exit_address - branch_address
+
+        self.free_register(limit_register)
+        self.free_register(register_address)
 
 
 
