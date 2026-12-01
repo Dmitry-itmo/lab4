@@ -7,6 +7,8 @@ class Generator:
         self.global_variables = {}
         self.local_variavles = {}
         self.functions = {}
+        self.address_string = 0x100
+        self.string = {}
 
     def allocate_register(self): 
         if not self.free_registers:
@@ -28,7 +30,7 @@ class Generator:
     def generate(self, node): 
         if isinstance(node, int): 
             register = self.allocate_register()
-            self.emit("ADDI", register, "zero" ,node)
+            self.emit("ADDI", register, "zero", node)
             return register
         
         if node == 't': 
@@ -44,7 +46,16 @@ class Generator:
         if node in list(self.global_variables): 
             register = self.allocate_register()
             self.emit("ADDI", register, "zero", self.global_variables[node])
-            self.emit("LW", register, f'0({register})')
+            self.emit("LW", register, register, 0)
+            return register
+
+        if isinstance(node, str):
+            cstr = node + '\0'
+            self.string[cstr] = self.address_string
+            self.address_string += len(cstr)
+            register = self.allocate_register()
+            self.emit("ADDI", register, "zero", self.string[cstr])
+            self.free_register(register)
             return register
 
         if isinstance(node, list): 
@@ -68,10 +79,11 @@ class Generator:
             if operation == 'loop':
                 return self.generate_binary_loop(node)
 
+            if operation == 'while': 
+                return self.generate_binary_while(node)
 
             if operation in list(self.functions.keys()):
                 return self.emit("JAL", "ra", self.functions[operation][0] - self.address)
-            
 
         raise ValueError(f"Unsupported expression: {node}")
 
@@ -121,13 +133,25 @@ class Generator:
         self.free_register(limit_register)
         self.free_register(register_address)
 
+    def generate_binary_while(self, node):
+        loop_address = self.address
+        condition = self.generate(node[1])
+        print(condition)
 
+        branch_address = self.address
+        exit_index = len(self.instructions)
+        self.emit('BEQ', condition, 'zero', None)   
+        
+        self.generate(node[2:])
+        self.emit('JAL', 'zero', loop_address - self.address)
+        exit_address = self.address
+        self.instructions[exit_index][4] = exit_address - branch_address
 
     def generate_binary_if(self, node):
         condition = self.generate(node[1])
-
+        
         beq_index = len(self.instructions)
-        self.emit('BEQ', condition, None)        
+        self.emit('BEQ', condition, 'zero', None)        
 
         self.generate(node[2])
         
@@ -158,8 +182,8 @@ class Generator:
 
         address = self.allocate_global_variable(name)
         register = self.allocate_register()
-        self.emit("ADDI", register, address)
-        self.emit("SW", register, value)
+        self.emit("ADDI", register, 'zero',address)
+        self.emit("SW", register, value, 0)
         return value
 
     def allocate_global_variable(self, name):
@@ -174,10 +198,18 @@ class Generator:
 
         for argument in node[2:]: 
             right = self.generate(argument)
+            if opcode in ('BEQ', 'BNE', 'BLT', 'BGE'):
+                register = self.allocate_register()
+                self.emit('ADDI', register, 'zero', 1)
+                self.emit(opcode, result, right, 8)
+                self.emit('ADDI', register, 'zero', 0)
+                self.free_register(right)
+                result = register
 
-            self.emit(opcode, result, result, right)
 
-            self.free_register(right)
+            else:
+                self.emit(opcode, result, result, right)
+                self.free_register(right)
         return result
 
     def get_global_variable(self, name):

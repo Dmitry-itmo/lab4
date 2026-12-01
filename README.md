@@ -39,6 +39,7 @@ expression ::= "(" expression_body ")"
 
 expression_body ::= if_expr 
                 | for_expr
+                | while_expr
                 | setq_expr
                 | let_expr
                 | arithmetic_expr
@@ -59,6 +60,8 @@ for_expr ::=  "loop" "for" identifier
                         "from" integer 
                         "to" integer 
                         "do" s_expression { s_expression }  
+
+while_expr ::= "while" s_expression s_expression
 
 setq_expr ::=  "setq" identifier s_expression  
 

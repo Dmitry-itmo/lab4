@@ -154,7 +154,6 @@ def to_bytes(code):
             imm = instr[4]
             rs1 = REGISTER[instr[2]]
             rs2 = REGISTER[instr[3]]
-
             binary_instr = (
                 (opcode_bin & 0x3F)
                 | ((imm & 0x1F) << 6)
@@ -188,7 +187,7 @@ def to_bytes(code):
 def to_hex(code): 
     binary_code = to_bytes(code)
     result = []
-
+    result.append(f"{"<ADDRESS>":<10} {"<HEX WORD>":^14} {"<MNEMONIC>"}")
     for i in range(0, len(binary_code), 4): 
         if i + 3 >= len(binary_code):
             break
@@ -201,12 +200,9 @@ def to_hex(code):
         hex_word = f"{word:08X}"
         address = code[i // 4][0]
         
-        opcode = str_to_opcode[code[i // 4][1]]
-        mnemonic = opcode.name
-        if opcode in IMMEDIATE_COMMANDS or opcode in STORE_BRANCH_COMMANDS:
-            imm = code[i // 4][4] 
-            mnemonic = f"{mnemonic} {imm}"
-        
-        line = f"{address} - {hex_word} - {mnemonic}"
+        mnemonic = " ".join(map(str, code[i // 4][1:]))
+
+        line = f"{address:<10} {hex_word:^14} {mnemonic}"
         result.append(line)
+    
     return "\n".join(result)
