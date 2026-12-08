@@ -188,7 +188,7 @@ def to_bytes(code):
 def to_hex(code): 
     binary_code = to_bytes(code)
     result = []
-    result.append(f"{"<ADDRESS>":<10} {"<HEX WORD>":^14} {"<MNEMONIC>"}")
+    result.append(f"{"<ADDRESS>":<10} | {"<HEX WORD>":^14} | {"<MNEMONIC>"}")
     for i in range(0, len(binary_code), 4): 
         if i + 3 >= len(binary_code):
             break
@@ -200,10 +200,18 @@ def to_hex(code):
                 ) 
         hex_word = f"{word:08X}"
         address = code[i // 4][0]
-        
-        mnemonic = " ".join(map(str, code[i // 4][1:]))
 
-        line = f"{address:<10} {hex_word:^14} {mnemonic}"
+        instruction = code[i // 4][1:]
+
+        mnemonic = instruction[0]
+        operands = instruction[1:]
+
+        regular_operands = operands[:-1] if operands and str(operands[-1]).startswith("@") else operands
+        label = f"<-- {operands[-1]}" if len(regular_operands) != len(operands) else ""
+
+        instruction = f"{mnemonic:<8} {' '.join(map(str, regular_operands)):<24} {label}"
+
+        line = f"{address:<10} | {hex_word:^14} | {instruction}"
         result.append(line)
     
     return "\n".join(result)

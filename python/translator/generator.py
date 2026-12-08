@@ -40,9 +40,13 @@ class Generator:
         for i in ast:
             self.generate(i)
         self.emit('HALT')
+        
+        for i in list(self.functions.items()):
+            self.instructions[int(i[1][0]) // 4 - 1].append(f"@{i[0]}")   
+        
+        
 
     def generate(self, node): 
-        print (node)
         if isinstance(node, int): 
             register = self.allocate_register()
             self.emit("ADDI", register, "zero", node)
@@ -174,7 +178,7 @@ class Generator:
             if register != target:
                 self.free_register(register)
 
-        self.emit("JAL", "ra", function_address - self.address)
+        self.emit("JAL", "ra", function_address - self.address, f"@{operation} CALL")
 
         return self.return_register
 

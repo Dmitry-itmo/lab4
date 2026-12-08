@@ -7,9 +7,16 @@ from parse import Parser
 from isa import to_bytes, to_hex
 
 def main(source, target):
+    library_path = ".\\stdlib\\string.lisp"
     assert source.endswith(".lisp"), "Wrong argument: <input_file> should be .lisp format"
     with open(source, encoding="utf-8") as f: 
         source = f.read() 
+
+    with open(library_path, "r", encoding="utf-8") as file:
+        library_source = file.read()
+
+    source = library_source + "\n" + source
+
 
     lexer = Lexer(source)
     tokens = lexer.tokenize()
