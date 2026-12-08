@@ -154,6 +154,7 @@ def to_bytes(code):
             imm = instr[4]
             rs1 = REGISTER[instr[2]]
             rs2 = REGISTER[instr[3]]
+
             binary_instr = (
                 (opcode_bin & 0x3F)
                 | ((imm & 0x1F) << 6)

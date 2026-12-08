@@ -16,7 +16,7 @@ def main(source, target):
 
     parser = Parser(tokens)
     tree = parser.parse_program()
-
+    print(tree)
     generator = Generator()
     generator.generate_ast(tree)
 

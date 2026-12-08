@@ -1,22 +1,36 @@
 class Generator:
+    IN_ADDRESS = 0xFFFF_0000
+    OUT_ADDRESS = 0xFFFF_0004
+
     def __init__(self): 
         self.instructions = []
-        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8"]
+        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", "r18", "r19", "r20", "r21"]
+        self.return_register = "r10"
         self.free_registers = self.registers.copy()
+        self.used_registers = set()
         self.address = 0x04
         self.global_variables = {}
         self.local_variavles = {}
         self.functions = {}
+        self.function_parameters = {}
         self.address_string = 0x100
         self.string = {}
 
     def allocate_register(self): 
         if not self.free_registers:
-            raise RuntimeError("Not enough registers")
-        return self.free_registers.pop(0)
+            raise RuntimeError(
+                f"Not enough registers. Used: {self.used_registers}"
+            )
+
+        register = self.free_registers.pop(0)
+        self.used_registers.add(register)
+
+        return register
 
     def free_register(self, register): 
-        self.free_registers.append(register)
+        if register in self.used_registers:
+            self.used_registers.remove(register)
+            self.free_registers.append(register)
 
     def emit(self, opcode, *args): 
         self.instructions.append([self.address, opcode, *args])
@@ -28,6 +42,7 @@ class Generator:
         self.emit('HALT')
 
     def generate(self, node): 
+        print (node)
         if isinstance(node, int): 
             register = self.allocate_register()
             self.emit("ADDI", register, "zero", node)
@@ -49,6 +64,10 @@ class Generator:
             self.emit("LW", register, register, 0)
             return register
 
+        if isinstance(node, str) and node in self.function_parameters:
+            return self.function_parameters[node]
+
+
         if isinstance(node, str):
             cstr = node + '\0'
             self.string[cstr] = self.address_string
@@ -64,8 +83,8 @@ class Generator:
             if isinstance(operation, list): 
                 return self.generate(operation)
             
-            if operation in OPERACTION:
-                return self.generate_binary(node, OPERACTION.get(operation))
+            if operation in OPERATION:
+                return self.generate_binary(node, OPERATION.get(operation))
 
             if operation == 'setq': 
                 return self.generate_binary_setq(node)
@@ -82,10 +101,82 @@ class Generator:
             if operation == 'while': 
                 return self.generate_binary_while(node)
 
-            if operation in list(self.functions.keys()):
-                return self.emit("JAL", "ra", self.functions[operation][0] - self.address)
+            if operation in ("load-byte", "write-char"):
+                return self.generate_builtin(node)
+
+            if operation in self.functions:
+                return self.generate_binary_call_function(node)
 
         raise ValueError(f"Unsupported expression: {node}")
+
+    def generate_builtin(self, node):
+        operation = node[0]
+        arguments = node[1:]
+        if operation == "load-byte":
+            string_register = self.generate(arguments[0])
+            offset_register = self.generate(arguments[1])
+
+            address_register = self.allocate_register()
+            result_register = self.allocate_register()
+
+            self.emit("ADD", address_register, string_register, offset_register)
+            self.emit("LB", result_register, address_register, 0)
+
+            if string_register in self.used_registers:
+                self.free_register(string_register)
+
+            if offset_register in self.used_registers:
+                self.free_register(offset_register)
+
+            self.free_register(address_register)
+
+            return result_register
+
+        if operation == "write-char":
+            value = self.generate(arguments[0])
+
+            address = self.allocate_register()
+            self.emit("ADDI", address, "zero", self.OUT_ADDRESS)
+            self.emit("SB", value, address, 0)
+
+            self.free_register(address)
+            self.free_register(value)
+
+            return "zero"    
+
+    def generate_binary_call_function(self, node):
+        operation = node[0]
+        function_address, parameters = self.functions[operation]
+        arguments = node[1:]
+
+        if len(arguments) != len(parameters):
+            raise SyntaxError(f"Invalid number of arguments for {operation}")
+
+        if len(arguments) > 8:
+            raise SyntaxError("Maximum 8 arguments supported")
+
+        argument_registers = []
+
+        for argument in arguments:
+            register = self.generate(argument)
+            argument_registers.append(register)
+
+        parameter_registers = [
+            "r10", "r11", "r12", "r13",
+            "r14", "r15", "r16", "r17"
+        ]
+
+        for source, target in zip(argument_registers, parameter_registers):
+            if source != target:
+                self.emit("ADD", target, source, "zero")
+
+        for register, target in zip(argument_registers, parameter_registers):
+            if register != target:
+                self.free_register(register)
+
+        self.emit("JAL", "ra", function_address - self.address)
+
+        return self.return_register
 
     def generate_binary_loop(self, node):
         variable = node[2]
@@ -136,25 +227,27 @@ class Generator:
     def generate_binary_while(self, node):
         loop_address = self.address
         condition = self.generate(node[1])
-        print(condition)
 
         branch_address = self.address
         exit_index = len(self.instructions)
         self.emit('BEQ', condition, 'zero', None)   
         
-        self.generate(node[2:])
+        for expression in node[2:]:
+            self.generate(expression)
         self.emit('JAL', 'zero', loop_address - self.address)
         exit_address = self.address
         self.instructions[exit_index][4] = exit_address - branch_address
 
     def generate_binary_if(self, node):
         condition = self.generate(node[1])
-        
+
+        branch_address = self.address
         beq_index = len(self.instructions)
         self.emit('BEQ', condition, 'zero', None)        
 
         self.generate(node[2])
-        
+
+        jump_address = self.address
         jmp_index = len(self.instructions)
         self.emit('JAL', 'zero' ,None)
         
@@ -162,18 +255,64 @@ class Generator:
         self.generate(node[3])
         end_address = self.address
         
-        self.instructions[beq_index][3] = else_address
-        self.instructions[jmp_index][3] = end_address
+        self.instructions[beq_index][4] = else_address - branch_address
+        self.instructions[jmp_index][3] = end_address - jump_address
 
 
 
     def generate_binary_defun(self, node):
         name = node[1]
-        if not isinstance(node[2], list): 
-            SyntaxError("Not found parametrs")
-        self.functions[name] = (self.address,  node[2])
-        self.generate(node[3])
+        parameters = node[2]
+
+        if not isinstance(parameters, list):
+            raise SyntaxError("Not found parameters")
+
+        parameter_registers = [
+            "r10", "r11", "r12", "r13",
+            "r14", "r15", "r16", "r17"
+        ]
+
+        if len(parameters) > len(parameter_registers):
+            raise SyntaxError("Maximum 8 parameters supported")
+
+        if len(set(parameters)) != len(parameters):
+            raise SyntaxError("Duplicate parameter")
+
+        param_map = {
+            parameter: parameter_registers[index]
+            for index, parameter in enumerate(parameters)
+        }
+
+        self.functions[name] = (self.address, param_map)
+
+        old_parameters = self.function_parameters
+        self.function_parameters = param_map
+
+        result = None
+
+        for expression in node[3:]:
+            result = self.generate(expression)
+
+        if result is not None and result != "r10":
+            self.emit("ADD", "r10", result, "zero")
+
         self.emit("JALR", "zero", "ra", 0)
+        self.function_parameters = old_parameters
+        
+
+    def generate_binary_variable(self, node):
+        name = node[1]
+
+        if name in self.function_parameters:
+            return self.function_parameters[name]
+
+        address = self.allocate_global_variable(name)
+
+        register = self.allocate_register()
+        self.emit("ADDI", register, "zero", address)
+        self.emit("LW", register, register, 0)
+
+        return register
 
     def generate_binary_setq(self, node):
         
@@ -183,7 +322,8 @@ class Generator:
         address = self.allocate_global_variable(name)
         register = self.allocate_register()
         self.emit("ADDI", register, 'zero',address)
-        self.emit("SW", register, value, 0)
+        self.emit("SW", value, register, 0)
+        self.free_register(register)
         return value
 
     def allocate_global_variable(self, name):
@@ -218,7 +358,7 @@ class Generator:
 
         return self.global_variables[name]
 
-OPERACTION = {
+OPERATION = {
     "+": "ADD",
     "-": "SUB",
     "*": "MUL",
