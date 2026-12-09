@@ -4,7 +4,7 @@ class Generator:
 
     def __init__(self): 
         self.instructions = []
-        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", "r18", "r19", "r20", "r21"]
+        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", "r18", "r19", "r20", "r21", "r22", "r23", "r24"]
         self.return_register = "r10"
         self.free_registers = self.registers.copy()
         self.used_registers = set()
@@ -50,6 +50,7 @@ class Generator:
         if isinstance(node, int): 
             register = self.allocate_register()
             self.emit("ADDI", register, "zero", node)
+            self.free_register(register)
             return register
         
         if node == 't': 

@@ -4,7 +4,7 @@ import sys
 from generator import Generator
 from lexer import Lexer
 from parse import Parser
-from isa import to_bytes, to_hex
+from isa import to_bytes, to_hex, from_bytes
 
 def main(source, target):
     library_path = ".\\stdlib\\string.lisp"
@@ -23,18 +23,22 @@ def main(source, target):
 
     parser = Parser(tokens)
     tree = parser.parse_program()
-    print(tree)
+
     generator = Generator()
     generator.generate_ast(tree)
 
-    for instruction in generator.instructions:
-        print(instruction)
 
 
     code = generator.instructions
 
     binary_code = to_bytes(code)
     hex_code = to_hex(code)
+
+    
+    decoded = from_bytes(binary_code)
+
+    for address, instruction in decoded.items():
+        print(address, instruction)
 
     os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
 

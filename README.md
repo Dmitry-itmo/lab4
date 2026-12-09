@@ -43,7 +43,6 @@ expression_body ::= if_expr
                 | for_expr
                 | while_expr
                 | setq_expr
-                | let_expr
                 | arithmetic_expr
                 | logic_expr
                 | defun_expr
@@ -66,8 +65,6 @@ for_expr ::=  "loop" "for" identifier
 while_expr ::= "while" s_expression s_expression
 
 setq_expr ::=  "setq" identifier s_expression  
-
-let_expr ::=  "let" identifier s_expression  
 
 defun_expr ::=  "defun" identifier "(" { identifier } ")" s_expression { s_expression }  
 
@@ -345,7 +342,7 @@ string_character -- любой символ, кроме неэкранирова
 !!!НАДО ДОБАВИТЬ:
 
 
-- ввод-вывод
+- ввод
 - прерывание
 
 Необязательно:

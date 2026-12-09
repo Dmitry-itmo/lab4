@@ -215,3 +215,71 @@ def to_hex(code):
         result.append(line)
     
     return "\n".join(result)
+
+def from_bytes(binary_code):
+    result = {}
+
+    opcode_to_str = {value: key for key, value in str_to_opcode.items()}
+    register_to_str = {value: key for key, value in REGISTER.items()}
+
+    def sign_extend(value, bits):
+        sign_bit = 1 << (bits - 1)
+        return (value ^ sign_bit) - sign_bit
+
+    for address in range(0, len(binary_code), 4):
+        binary_instr = int.from_bytes(
+            binary_code[address:address + 4],
+            byteorder="little"
+        )
+
+        opcode_bin = binary_instr & 0x3F
+        opcode = opcode_to_str[opcode_bin]
+
+        rd = (binary_instr >> 6) & 0x1F
+        rs1 = (binary_instr >> 11) & 0x1F
+        rs2 = (binary_instr >> 16) & 0x1F
+
+        instruction = {"opcode": opcode}
+
+        if opcode_bin in IMMEDIATE_COMMANDS:
+            imm = (binary_instr >> 16) & 0xFFFF
+
+            instruction.update({
+                "rd": register_to_str[rd],
+                "rs1": register_to_str[rs1],
+                "imm": sign_extend(imm, 16)
+            })
+
+        elif opcode_bin in REGISTER_COMMANDS:
+            instruction.update({
+                "rd": register_to_str[rd],
+                "rs1": register_to_str[rs1],
+                "rs2": register_to_str[rs2]
+            })
+
+        elif opcode_bin in STORE_BRANCH_COMMANDS:
+            imm = (
+                ((binary_instr >> 21) & 0x7FF) << 5
+                | ((binary_instr >> 6) & 0x1F)
+            )
+
+            instruction.update({
+                "rs1": register_to_str[rs1],
+                "rs2": register_to_str[rs2],
+                "imm": sign_extend(imm, 16)
+            })
+
+        elif opcode_bin in UPPER_AND_JUMP_COMMANDS:
+            imm = (binary_instr >> 11) & 0x1FFFFF
+
+            if opcode == "JAL":
+                imm = sign_extend(imm, 21)
+
+            instruction.update({
+                "rd": register_to_str[rd],
+                "imm": imm
+            })
+
+        result[address] = instruction
+
+    return result
