@@ -1,6 +1,11 @@
 import logging
 import sys
-from python.translator.isa import Opcode, from_bytes
+from pathlib import Path
+
+PROJECT_ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(PROJECT_ROOT))
+
+from translator.isa import Opcode, from_bytes
 
 class DataPath: 
     data_memory_size = None 
@@ -18,6 +23,8 @@ class DataPath:
     instruction_0 = None 
     instruction_1 = None 
 
+    output_buffer = ""
+
 
     def __init__(self, data_memory_size, instruction_memory_size, input_tokens): 
         assert data_memory_size > 0, "Data_memory size should be non-zero"
@@ -27,7 +34,7 @@ class DataPath:
         self.data_memory = [0] * data_memory_size
         self.data_address = 0 
         
-        self.registerFile = RegisterFile()
+        self.registerFile = RegisterFile(32)
 
         self.instructin_buffer = [0] * 2
 
@@ -48,7 +55,7 @@ class DataPath:
             Opcode.LB
         }, "internal error, incorrect selector: {}".format(sel)
 
-        
+
 
 class RegisterFile:
     registers = None
@@ -68,9 +75,6 @@ class RegisterFile:
         return self.registers[register]
 
 
-
-
-    
 class ControlUnit: 
     program = None 
     program_counter = None 
@@ -91,12 +95,60 @@ class ControlUnit:
     def current_tick(self):
         return self._tick
 
+    def pc_next(self): 
+        self.program_counter += 4
+
+    def pc_offset(self, offset):
+        self.program_counter += offset 
+
     def process_next_tick(self):
         instr = self.program[self.program_counter]
         opcode = instr["opcode"]
-
-        if opcode is Opcode.HALT:
+        self.tick()
+        self.pc_next()
+        if opcode is Opcode.HALT.name:
             raise StopIteration()
+        
+        if opcode is Opcode.ADDI.name: 
+            rs1 = instr["rs1"]
+            rd = instr["rd"]
+            imm = instr["imm"]
+            self.tick()
+            sum = self.data_path.registerFile.read_register(rs1) + imm
+            self.data_path.registerFile.write_register(rd, sum)
+
+        if opcode is Opcode.ADD.name:    
+            rs1 = instr["rs1"]
+            rs2 = instr["rs2"]
+            rd = instr["rd"]
+            self.tick()
+            sum = self.data_path.registerFile.read_register(rs1) + self.data_path.registerFile.read_register(rs2)
+            self.data_path.registerFile.write_register(rd, sum)
+
+        if opcode is Opcode.JAL.name:
+            rd = instr["rd"]
+            imm = instr["imm"]
+            print(rd)
+            pc_next = self.program_counter + 4
+            self.data_path.registerFile.write_register(rd, pc_next)
+            self.pc_offset(imm)
+            self.tick
+
+
+    def __repr__(self):
+        state_repr = "TICK: {:3} PC: {:3}/{} ADDR: {:3}".format(
+            self._tick,
+            self.program_counter,
+            self.step,
+            self.data_path.data_address
+        )
+
+        instr = self.program[self.program_counter]
+        opcode = instr["opcode"]
+        instr_repr = str(opcode)
+        instr_hex = f"{instr["bin"]}"
+
+        return "{} \t{:4} [{}]".format(state_repr, instr_repr, instr_hex)
 
 def simulation(code, input_tokens, data_memory_size, instruction_memory_size,limit):
     data_path = DataPath(data_memory_size, instruction_memory_size, input_tokens)
@@ -132,7 +184,8 @@ def main(code_file, input_file):
         code,
         input_tokens=input_token,
         data_memory_size=100,
-        limit=2000,
+        instruction_memory_size=100,
+        limit=100,
     )
 
     print("".join(output))

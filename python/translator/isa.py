@@ -245,16 +245,16 @@ def from_bytes(binary_code):
             imm = (binary_instr >> 16) & 0xFFFF
 
             instruction.update({
-                "rd": register_to_str[rd],
-                "rs1": register_to_str[rs1],
+                "rd": rd,
+                "rs1": rs1,
                 "imm": sign_extend(imm, 16)
             })
 
         elif opcode_bin in REGISTER_COMMANDS:
             instruction.update({
-                "rd": register_to_str[rd],
-                "rs1": register_to_str[rs1],
-                "rs2": register_to_str[rs2]
+                "rd": rd,
+                "rs1": rs1,
+                "rs2": rs2
             })
 
         elif opcode_bin in STORE_BRANCH_COMMANDS:
@@ -264,8 +264,8 @@ def from_bytes(binary_code):
             )
 
             instruction.update({
-                "rs1": register_to_str[rs1],
-                "rs2": register_to_str[rs2],
+                "rs1": rs1,
+                "rs2": rs2,
                 "imm": sign_extend(imm, 16)
             })
 
@@ -276,10 +276,10 @@ def from_bytes(binary_code):
                 imm = sign_extend(imm, 21)
 
             instruction.update({
-                "rd": register_to_str[rd],
+                "rd": rd,
                 "imm": imm
             })
-
+        instruction.update({"bin": f"{binary_instr:08X}"})
         result[address] = instruction
 
     return result

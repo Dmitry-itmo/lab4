@@ -4,7 +4,8 @@ class Generator:
 
     def __init__(self): 
         self.instructions = []
-        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", "r18", "r19", "r20", "r21", "r22", "r23", "r24"]
+        self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", 
+                          "r18", "r19", "r20", "r21", "r22", "r23", "r24"]
         self.return_register = "r10"
         self.free_registers = self.registers.copy()
         self.used_registers = set()
@@ -36,13 +37,44 @@ class Generator:
         self.instructions.append([self.address, opcode, *args])
         self.address += 4
 
-    def generate_ast(self, ast): 
+    def check_function(self, ast):
+        funct = []
+        result = []
+
+        for node in ast:
+            if not isinstance(node, list) or not node:
+                result.append(node)
+                continue
+
+            if node[0] == 'defun':
+                funct.append(node)
+                result.append(node[1])
+                continue
+
+            new_node, nested_functions = self.check_function(node)
+            result.append(new_node)
+            funct.extend(nested_functions)
+
+        return result, funct
+
+            
+
+    def generate_ast(self, ast):
+        ast, funct = self.check_function(ast)
+        self.emit('JAL', 'zero', 4) 
+        for i in funct: 
+            self.generate(i)
+        address = self.address
+        self.instructions[0][3] = address
         for i in ast:
             self.generate(i)
+        self.instructions[address // 4 - 1].append("@start")
         self.emit('HALT')
         
         for i in list(self.functions.items()):
             self.instructions[int(i[1][0]) // 4 - 1].append(f"@{i[0]}")   
+        print(funct)
+        print(ast)
         
         
 

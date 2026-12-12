@@ -48,7 +48,6 @@ expression_body ::= if_expr
                 | defun_expr
                 | comparison_expr
                 | function_call
-                | progn_expr
 
 atom ::=  string 
         | integer
@@ -69,8 +68,6 @@ setq_expr ::=  "setq" identifier s_expression
 defun_expr ::=  "defun" identifier "(" { identifier } ")" s_expression { s_expression }  
 
 function_call ::=  identifier { s_expression }  
-
-progn_expr ::= "progn" s_expression { s_expression }
 
 arithmetic ::= "+" | "-" | "*" | "/" | "mod"
 arithmetic_expr ::=  arithmetic s_expression { s_expression }  
