@@ -9,13 +9,14 @@ class Generator:
         self.return_register = "r10"
         self.free_registers = self.registers.copy()
         self.used_registers = set()
-        self.address = 0x04
+        self.address = 0x4
         self.global_variables = {}
         self.local_variavles = {}
         self.functions = {}
         self.function_parameters = {}
         self.address_string = 0x100
         self.string = {}
+        self.data_memory = {}
 
     def allocate_register(self): 
         if not self.free_registers:
@@ -61,18 +62,22 @@ class Generator:
 
     def generate_ast(self, ast):
         ast, funct = self.check_function(ast)
-        self.emit('JAL', 'zero', 4) 
+        buffer_address = self.address
+        self.address = 0
+        self.emit('JAL', 'zero', 4)
+        self.address = buffer_address
+        
         for i in funct: 
             self.generate(i)
         address = self.address
         self.instructions[0][3] = address
         for i in ast:
-            self.generate(i)
-        self.instructions[address // 4 - 1].append("@start")
+            self.generate(i)    
+        self.instructions[self.address// 4 - 1].append("@start")
         self.emit('HALT')
         
         for i in list(self.functions.items()):
-            self.instructions[int(i[1][0]) // 4 - 1].append(f"@{i[0]}")   
+            self.instructions[int(i[1][0]) // 4].append(f"@{i[0]}")   
         print(funct)
         print(ast)
         
@@ -108,6 +113,7 @@ class Generator:
         if isinstance(node, str):
             cstr = node + '\0'
             self.string[cstr] = self.address_string
+            self.data_memory[self.address_string] = cstr 
             self.address_string += len(cstr)
             register = self.allocate_register()
             self.emit("ADDI", register, "zero", self.string[cstr])

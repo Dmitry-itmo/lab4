@@ -220,7 +220,6 @@ def from_bytes(binary_code):
     result = {}
 
     opcode_to_str = {value: key for key, value in str_to_opcode.items()}
-    register_to_str = {value: key for key, value in REGISTER.items()}
 
     def sign_extend(value, bits):
         sign_bit = 1 << (bits - 1)

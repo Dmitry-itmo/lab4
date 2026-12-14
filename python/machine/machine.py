@@ -11,10 +11,6 @@ class DataPath:
     data_memory_size = None 
     data_memory = None 
     data_address = None
-
-    instruction_memory_size = None 
-    instruction_memory = None
-    instruction_address = None
      
     registerFile = None 
 
@@ -23,12 +19,12 @@ class DataPath:
     instruction_0 = None 
     instruction_1 = None 
 
-    output_buffer = ""
+    input_buffer = None
+    output_buffer = None
 
 
-    def __init__(self, data_memory_size, instruction_memory_size, input_tokens): 
+    def __init__(self, data_memory_size, input_buffer): 
         assert data_memory_size > 0, "Data_memory size should be non-zero"
-        assert instruction_memory_size > 0, "Data_memory size should be non-zero"
         
         self.data_memory_size = data_memory_size
         self.data_memory = [0] * data_memory_size
@@ -41,19 +37,35 @@ class DataPath:
         self.instruction_0 = 0
         self.instruction_1 = 0 
 
-        self.instruction_memory_size = instruction_memory_size
-        self.instruction_memory = [0] * instruction_memory_size
-        self.instruction_address = 0
+        self.input_buffer = input_buffer
+        self.output_buffer = []
 
     
     def signal_latch_register(self, register):
         self.register[register] = self.data_memory[self.data_address]
 
     def signal_wr(self, sel): 
-        assert sel in {
-            Opcode.LW,
-            Opcode.LB
-        }, "internal error, incorrect selector: {}".format(sel)
+        pass
+
+    def signal_rd(self, sel):
+        opcode = sel["opcode"] 
+        
+        if opcode is Opcode.LW.name:
+            rs1 = sel["rs1"]
+            imm = sel["imm"] 
+            memory_address = rs1 + imm
+            
+            value = self.data_memory[memory_address]
+            return value
+
+        if opcode is Opcode.LB.name:
+            rs1 = sel["rs1"]
+            imm = sel["imm"] 
+            memory_address = rs1 + imm
+            value = self.data_memory[memory_address]
+            return value
+
+        
 
 
 
@@ -81,6 +93,7 @@ class ControlUnit:
     data_path = None 
     _tick = None 
     step = None
+    register_file = None
 
     def __init__(self, program, data_path):
         self.program = program 
@@ -88,6 +101,7 @@ class ControlUnit:
         self.data_path = data_path
         self._tick = 0 
         self.step = 0
+        self.register_file = data_path.registerFile
 
     def tick(self): 
         self._tick += 1
@@ -114,25 +128,60 @@ class ControlUnit:
             rd = instr["rd"]
             imm = instr["imm"]
             self.tick()
-            sum = self.data_path.registerFile.read_register(rs1) + imm
-            self.data_path.registerFile.write_register(rd, sum)
+            sum = self.register_file.read_register(rs1) + imm
+            self.register_file.write_register(rd, sum)
 
         if opcode is Opcode.ADD.name:    
             rs1 = instr["rs1"]
             rs2 = instr["rs2"]
             rd = instr["rd"]
             self.tick()
-            sum = self.data_path.registerFile.read_register(rs1) + self.data_path.registerFile.read_register(rs2)
-            self.data_path.registerFile.write_register(rd, sum)
+            sum = self.register_file.read_register(rs1) + self.register_file.read_register(rs2)
+            self.register_file.write_register(rd, sum)
+
+        if opcode in (Opcode.LW.name, Opcode.LB.name):
+            rd = instr["rd"]
+            value = self.data_path.signal_rd(instr)
+            self.register_file.write_register(rd, value)
+            self.tick()
+
+        if opcode is Opcode.BEQ.name: 
+            rs1 = instr["rs1"]
+            rs2 = instr["rs2"]
+            imm = instr["imm"]
+            value_rs1 = self.register_file.read_register(rs1)
+            value_rs2 = self.register_file.read_register(rs2)
+            if (value_rs1 == value_rs2): 
+                self.pc_offset(imm - 4)
+            self.tick()
+
+        if opcode is Opcode.BNE.name: 
+            rs1 = instr["rs1"]
+            rs2 = instr["rs2"]
+            imm = instr["imm"]
+            value_rs1 = self.register_file.read_register(rs1)
+            value_rs2 = self.register_file.read_register(rs2)
+            if (value_rs1 != value_rs2): 
+                self.pc_offset(imm)    
+            self.tick()
 
         if opcode is Opcode.JAL.name:
             rd = instr["rd"]
             imm = instr["imm"]
-            print(rd)
-            pc_next = self.program_counter + 4
-            self.data_path.registerFile.write_register(rd, pc_next)
+            pc_next = self.program_counter
+            self.register_file.write_register(rd, pc_next)
             self.pc_offset(imm)
             self.tick
+
+        if opcode is Opcode.JALR.name: 
+            rd = instr["rd"]
+            pc_next = self.program_counter + 4
+            self.register_file.write_register(rd, pc_next)
+            rs1 = instr["rs1"]
+            imm = instr["imm"]
+            address = (self.register_file.read_register(rs1) + imm) & 0xFFFF_FFFC
+            self.program_counter = address
+            self.tick()
 
 
     def __repr__(self):
@@ -150,8 +199,8 @@ class ControlUnit:
 
         return "{} \t{:4} [{}]".format(state_repr, instr_repr, instr_hex)
 
-def simulation(code, input_tokens, data_memory_size, instruction_memory_size,limit):
-    data_path = DataPath(data_memory_size, instruction_memory_size, input_tokens)
+def simulation(code, input_tokens, data_memory_size, limit):
+    data_path = DataPath(data_memory_size, input_tokens)
     control_unit = ControlUnit(code, data_path)
 
     logging.debug("%s", control_unit)
@@ -164,6 +213,7 @@ def simulation(code, input_tokens, data_memory_size, instruction_memory_size,lim
     except StopIteration: 
         pass
 
+    print(control_unit.data_path.registerFile.registers)
     if control_unit._tick >= limit: 
         logging.warning("Limit exceeded!")
     logging.info("output_buffer: %s", repr("".join(data_path.output_buffer)))
@@ -183,9 +233,8 @@ def main(code_file, input_file):
     output, ticks = simulation(
         code,
         input_tokens=input_token,
-        data_memory_size=100,
-        instruction_memory_size=100,
-        limit=100,
+        data_memory_size=0xFFFF,
+        limit=2000,
     )
 
     print("".join(output))

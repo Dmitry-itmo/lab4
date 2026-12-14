@@ -7,15 +7,15 @@ from parse import Parser
 from isa import to_bytes, to_hex, from_bytes
 
 def main(source, target):
-    #library_path = ".\\stdlib\\string.lisp"
+    library_path = ".\\stdlib\\string.lisp"
     assert source.endswith(".lisp"), "Wrong argument: <input_file> should be .lisp format"
     with open(source, encoding="utf-8") as f: 
         source = f.read() 
 
-    # with open(library_path, "r", encoding="utf-8") as file:
-    #     library_source = file.read()
+    with open(library_path, "r", encoding="utf-8") as file:
+        library_source = file.read()
 
-    # source = library_source + "\n" + source
+    source = library_source + "\n" + source
 
 
     lexer = Lexer(source)
@@ -40,6 +40,7 @@ def main(source, target):
     for address, instruction in decoded.items():
         print(address, instruction)
     print(tree)
+    print(generator.data_memory)
     os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
 
     if target.endswith(".bin"):
