@@ -45,7 +45,25 @@ class DataPath:
         self.register[register] = self.data_memory[self.data_address]
 
     def signal_wr(self, sel): 
-        pass
+        opcode = sel["opcode"]
+
+        if opcode is Opcode.SW.name: 
+            rs1 = sel["rs1"]
+            rs2 = sel["rs2"]
+            imm = sel["imm"]
+            
+            memory_address = self.registerFile.read_register(rs2) + imm 
+            value = self.registerFile.read_register(rs1) & 0xFFFF_FFFF 
+            self.data_memory[memory_address:memory_address+4] = list(value.to_bytes(4, byteorder='little'))
+
+        if opcode is Opcode.SB.name: 
+            rs1 = sel["rs1"]
+            rs2 = sel["rs2"]
+            imm = sel["imm"]
+            
+            memory_address = self.registerFile.read_register(rs2) + imm
+            value = self.registerFile.read_register(rs1) & 0xFF
+            self.data_memory[memory_address] = value
 
     def signal_rd(self, sel):
         opcode = sel["opcode"] 
@@ -53,15 +71,16 @@ class DataPath:
         if opcode is Opcode.LW.name:
             rs1 = sel["rs1"]
             imm = sel["imm"] 
-            memory_address = rs1 + imm
+            memory_address = self.registerFile.read_register(rs1) + imm
             
-            value = self.data_memory[memory_address]
-            return value
+            value = self.data_memory[memory_address:memory_address+4]
+            result = int.from_bytes(value, byteorder="little", signed=False)
+            return result
 
         if opcode is Opcode.LB.name:
             rs1 = sel["rs1"]
             imm = sel["imm"] 
-            memory_address = rs1 + imm
+            memory_address = self.registerFile.read_register(rs1) + imm
             value = self.data_memory[memory_address]
             return value
 
@@ -113,7 +132,7 @@ class ControlUnit:
         self.program_counter += 4
 
     def pc_offset(self, offset):
-        self.program_counter += offset 
+        self.program_counter += offset - 4
 
     def process_next_tick(self):
         instr = self.program[self.program_counter]
@@ -139,6 +158,11 @@ class ControlUnit:
             sum = self.register_file.read_register(rs1) + self.register_file.read_register(rs2)
             self.register_file.write_register(rd, sum)
 
+
+        if opcode in (Opcode.SW.name, Opcode.SB.name):
+            self.data_path.signal_wr(instr)
+            self.tick()
+
         if opcode in (Opcode.LW.name, Opcode.LB.name):
             rd = instr["rd"]
             value = self.data_path.signal_rd(instr)
@@ -152,7 +176,7 @@ class ControlUnit:
             value_rs1 = self.register_file.read_register(rs1)
             value_rs2 = self.register_file.read_register(rs2)
             if (value_rs1 == value_rs2): 
-                self.pc_offset(imm - 4)
+                self.pc_offset(imm)
             self.tick()
 
         if opcode is Opcode.BNE.name: 
@@ -199,10 +223,17 @@ class ControlUnit:
 
         return "{} \t{:4} [{}]".format(state_repr, instr_repr, instr_hex)
 
-def simulation(code, input_tokens, data_memory_size, limit):
+def simulation(binary_code, input_tokens, data_memory_size, limit):
+    
+    code_size = int.from_bytes(binary_code[0:4], 'little')
+    code = from_bytes(binary_code[8:(code_size*4)+8])
+    data_size = int.from_bytes(binary_code[4:8], 'little')
+    
     data_path = DataPath(data_memory_size, input_tokens)
     control_unit = ControlUnit(code, data_path)
-
+    data = list(binary_code[(code_size*4)+8:])
+    for i in range(0, data_size): 
+        data_path.data_memory[256 + i] = data[i]
     logging.debug("%s", control_unit)
     try: 
         while control_unit._tick < limit: 
@@ -214,6 +245,9 @@ def simulation(code, input_tokens, data_memory_size, limit):
         pass
 
     print(control_unit.data_path.registerFile.registers)
+    print(control_unit.data_path.data_memory[0:8])
+    print(control_unit.data_path.data_memory[256:270])
+    print(control_unit.data_path.data_memory[0x80:0x84])
     if control_unit._tick >= limit: 
         logging.warning("Limit exceeded!")
     logging.info("output_buffer: %s", repr("".join(data_path.output_buffer)))
@@ -222,8 +256,6 @@ def simulation(code, input_tokens, data_memory_size, limit):
 def main(code_file, input_file):
     with open(code_file, "rb") as file: 
         binary_code = file.read()
-    code = from_bytes(binary_code)
-
     with open(input_file, encoding="utf-8") as file:
         input_text = file.read()
         input_token = []
@@ -231,7 +263,7 @@ def main(code_file, input_file):
             input_token.append(char)
 
     output, ticks = simulation(
-        code,
+        binary_code,
         input_tokens=input_token,
         data_memory_size=0xFFFF,
         limit=2000,

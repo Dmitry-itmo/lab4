@@ -1,11 +1,12 @@
+import isa
 class Generator:
-    IN_ADDRESS = 0xFFFF_0000
-    OUT_ADDRESS = 0xFFFF_0004
 
     def __init__(self): 
         self.instructions = []
         self.registers = ["r3", "r4", "r5", "r6", "r7", "r8", "r9", 
-                          "r18", "r19", "r20", "r21", "r22", "r23", "r24"]
+                          "r18", "r19", "r20", "r21", "r22", "r23", 
+                          "r24", "r25", "r26", "r27", "r28", "r29",
+                          "r30", "r31"]
         self.return_register = "r10"
         self.free_registers = self.registers.copy()
         self.used_registers = set()

@@ -1,5 +1,8 @@
 from enum import IntEnum
 
+IN_ADDRESS = 0x80
+OUT_ADDRESS = 0x84
+
 class Opcode(IntEnum):
     NOP  = 0x00
     LW   = 0x01
@@ -30,8 +33,6 @@ class Opcode(IntEnum):
     IRET = 0x1A
     LUI  = 0x1B
     HALT = 0x3F
-
-
 
 REGISTER_COMMANDS = {
     Opcode.ADD,
@@ -123,9 +124,14 @@ str_to_opcode = {
     'HALT': Opcode.HALT,
 }
 
-def to_bytes(code): 
+def to_bytes(code, data): 
 
     binary_bites = bytearray()
+    sum = 0 
+    for i in data: 
+        sum += len(data[i])
+    binary_bites.extend(len(code).to_bytes(4, 'little'))
+    binary_bites.extend(sum.to_bytes(4, 'little'))
     for instr in code: 
         opcode_bin = str_to_opcode[instr[1]]
         if opcode_bin in IMMEDIATE_COMMANDS:
@@ -183,13 +189,20 @@ def to_bytes(code):
             (binary_instr >> 16) & 0xFF,
             (binary_instr >> 24) & 0xFF
         ))
+    for i in data:
+        if isinstance(data[i], str): 
+            cstr =  [ord(ch) for ch in data[i]]
+            binary_bites.extend(cstr)
+    
     return bytes(binary_bites)
 
-def to_hex(code): 
-    binary_code = to_bytes(code)
+def to_hex(code, data): 
+    binary_code = to_bytes(code, data)
     result = []
     result.append(f"{"<ADDRESS>":<10} | {"<HEX WORD>":^14} | {"<MNEMONIC>"}")
-    for i in range(0, len(binary_code), 4): 
+    count = int.from_bytes(binary_code[0:4], byteorder="little") * 4
+    binary_code = binary_code[8:]
+    for i in range(0, count, 4): 
         if i + 3 >= len(binary_code):
             break
         word = (
@@ -213,7 +226,18 @@ def to_hex(code):
 
         line = f"{address:<10} | {hex_word:^14} | {instruction}"
         result.append(line)
-    
+
+    result.append("\n")
+    result.append(f"{"<ADDRESS>":<10} | {"<DATA>":<10}")
+    for i in data:
+        if isinstance(data[i], str): 
+            cstr =  [hex(ord(ch)) for ch in data[i]]
+            address = i
+            for j in cstr:
+                line = f"{address:<10} : {j:<16}"
+                result.append(line)
+                address += 1
+
     return "\n".join(result)
 
 def from_bytes(binary_code):
@@ -224,7 +248,7 @@ def from_bytes(binary_code):
     def sign_extend(value, bits):
         sign_bit = 1 << (bits - 1)
         return (value ^ sign_bit) - sign_bit
-
+    print(binary_code)
     for address in range(0, len(binary_code), 4):
         binary_instr = int.from_bytes(
             binary_code[address:address + 4],

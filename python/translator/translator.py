@@ -27,20 +27,14 @@ def main(source, target):
     generator = Generator()
     generator.generate_ast(tree)
 
-
-
     code = generator.instructions
-
-    binary_code = to_bytes(code)
-    hex_code = to_hex(code)
-
-    
-    decoded = from_bytes(binary_code)
-
+    data = generator.data_memory
+    binary_code = to_bytes(code, data)
+    hex_code = to_hex(code, data)
+    end = int.from_bytes(binary_code[0:4], byteorder="little")*4 + 8
+    decoded = from_bytes(binary_code[8:end])
     for address, instruction in decoded.items():
         print(address, instruction)
-    print(tree)
-    print(generator.data_memory)
     os.makedirs(os.path.dirname(os.path.abspath(target)) or ".", exist_ok=True)
 
     if target.endswith(".bin"):
